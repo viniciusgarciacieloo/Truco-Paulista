@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Truco Paulista — Velho Oeste</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🤠</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Rye&family=Special+Elite&family=Bitter:wght@400;600;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/estilo.css">
+</head>
+<body>
+  <!-- Cenário: deserto ao entardecer -->
+  <div class="cenario" aria-hidden="true">
+    <div class="sol"></div>
+    <svg class="montanhas" viewBox="0 0 1600 300" preserveAspectRatio="none">
+      <path class="mesa-rochosa longe" d="M0 300V190l90-8 30-40h120l25 38 160 6 40-60h150l30 55 210 10 35-70h140l35 64 140 4 50-30 145 3v138z"/>
+      <path class="mesa-rochosa perto" d="M0 300V235l210-10 40-55h170l45 60 380 8 30-40h110l40 42 220-2 40-30 170 6 145-6v92z"/>
+    </svg>
+    <svg class="cacto cacto-1" viewBox="0 0 60 120"><path d="M25 120V20a5 5 0 0 1 10 0v100zM25 60H12a6 6 0 0 1-6-6V35a4 4 0 0 1 8 0v15h11zM35 70h13a6 6 0 0 0 6-6V45a4 4 0 0 0-8 0v17H35z"/></svg>
+    <svg class="cacto cacto-2" viewBox="0 0 60 120"><path d="M25 120V20a5 5 0 0 1 10 0v100zM25 60H12a6 6 0 0 1-6-6V35a4 4 0 0 1 8 0v15h11zM35 70h13a6 6 0 0 0 6-6V45a4 4 0 0 0-8 0v17H35z"/></svg>
+    <div class="chao"></div>
+  </div>
+
+  <!-- ============================ TELA INICIAL (UC-R01) ============================ -->
+  <main id="tela-inicial" class="tela">
+    <div class="poste">
+      <form id="form-entrada" class="cartaz" novalidate>
+        <span class="prego prego-e"></span><span class="prego prego-d"></span>
+        <p class="cartaz-topo">Saloon do Deserto apresenta</p>
+        <h1 class="cartaz-titulo">Procura-se</h1>
+        <p class="cartaz-subtitulo">um parceiro de truco</p>
+
+        <svg class="cartaz-ilustracao" viewBox="0 0 220 90" aria-hidden="true">
+          <g transform="rotate(-14 80 50)">
+            <rect x="52" y="8" width="52" height="74" rx="5" fill="#f6ecd2" stroke="#3b2414" stroke-width="2.5"/>
+            <text x="78" y="56" text-anchor="middle" font-size="34" fill="#2b1a0f">♣</text>
+          </g>
+          <g transform="rotate(12 140 50)">
+            <rect x="114" y="8" width="52" height="74" rx="5" fill="#f6ecd2" stroke="#3b2414" stroke-width="2.5"/>
+            <text x="140" y="56" text-anchor="middle" font-size="34" fill="#8e1b12">♥</text>
+          </g>
+          <path d="M18 70h34M168 70h34" stroke="#3b2414" stroke-width="2" stroke-dasharray="4 4"/>
+        </svg>
+
+        <label class="campo-rotulo" for="campo-nome">Seu nome, forasteiro</label>
+        <input id="campo-nome" name="nome" class="campo-nome" type="text" maxlength="20" autocomplete="off" placeholder="Forasteiro">
+
+        <fieldset class="fama">
+          <legend class="campo-rotulo">Fama dos adversários</legend>
+          <div class="fama-opcoes">
+            <label class="fama-opcao">
+              <input type="radio" name="nivel" value="novato">
+              <span class="fama-cartao"><strong>Novato</strong><small>joga no chute</small></span>
+            </label>
+            <label class="fama-opcao">
+              <input type="radio" name="nivel" value="pistoleiro" checked>
+              <span class="fama-cartao"><strong>Pistoleiro</strong><small>conhece o jogo</small></span>
+            </label>
+            <label class="fama-opcao">
+              <input type="radio" name="nivel" value="xerife">
+              <span class="fama-cartao"><strong>Xerife</strong><small>blefa e conta cartas</small></span>
+            </label>
+          </div>
+        </fieldset>
+
+        <label class="serie-opcao">
+          <input type="checkbox" name="serie" id="campo-serie">
+          <span>Disputar série em quedas (melhor de 3)</span>
+        </label>
+
+        <p id="erro-entrada" class="erro-entrada" role="alert" hidden></p>
+
+        <button id="botao-sentar" class="botao-madeira botao-grande" type="submit">Sentar à mesa</button>
+        <button id="botao-regras-inicio" class="link-regras" type="button">Ler as regras da casa</button>
+        <p class="cartaz-rodape">Quem fizer 12 pontos leva a bolsa de ouro</p>
+      </form>
+    </div>
+  </main>
+
+  <!-- ================================ MESA (UC-S07) ================================ -->
+  <main id="tela-mesa" class="tela" hidden>
+    <header class="placa-titulo">
+      <span class="estrela-mini">★</span>
+      <h1>Truco Paulista</h1>
+      <span class="estrela-mini">★</span>
+    </header>
+
+    <aside class="painel-esquerdo">
+      <section class="distintivo" aria-label="Placar">
+        <div class="distintivo-estrela">
+          <div class="distintivo-miolo">
+            <span class="distintivo-rotulo">Placar</span>
+            <div class="placar">
+              <div><small>Nós</small><strong id="placar-nos">0</strong></div>
+              <span class="placar-x">×</span>
+              <div><small>Eles</small><strong id="placar-eles">0</strong></div>
+            </div>
+          </div>
+        </div>
+        <p id="serie-info" class="serie-info" hidden></p>
+      </section>
+
+      <section class="ficha" aria-label="Informações da mão">
+        <dl>
+          <div><dt>Mão nº</dt><dd id="info-mao">1</dd></div>
+          <div><dt>Vale</dt><dd id="info-valor">1</dd></div>
+          <div><dt>Tipo</dt><dd id="info-tipo">Comum</dd></div>
+          <div><dt>Fama</dt><dd id="info-nivel">Pistoleiro</dd></div>
+        </dl>
+        <div class="tambor-area">
+          <span class="ficha-rotulo">Vazas</span>
+          <div class="tambor" id="tambor" aria-label="Resultado das vazas">
+            <span class="camara"></span><span class="camara"></span><span class="camara"></span>
+          </div>
+          <div class="tambor-legenda"><i class="leg-nos"></i>Nós <i class="leg-eles"></i>Eles <i class="leg-empate"></i>Canga</div>
+        </div>
+      </section>
+    </aside>
+
+    <section class="area-mesa">
+      <div class="mesa" id="mesa">
+        <div class="mesa-tampo">
+          <div class="assento assento-norte" data-posicao="norte"></div>
+          <div class="assento assento-oeste" data-posicao="oeste"></div>
+          <div class="assento assento-leste" data-posicao="leste"></div>
+
+          <div class="centro-mesa">
+            <div class="vira-area">
+              <div id="vira" class="vira-slot"></div>
+              <span id="manilha-info" class="manilha-info"></span>
+            </div>
+            <div class="cartas-jogadas" id="cartas-jogadas">
+              <div class="slot-jogada" data-slot="norte"></div>
+              <div class="slot-jogada" data-slot="oeste"></div>
+              <div class="slot-jogada" data-slot="leste"></div>
+              <div class="slot-jogada" data-slot="sul"></div>
+            </div>
+          </div>
+        </div>
+        <p class="aviso-mesa" id="aviso-mesa" aria-live="polite"></p>
+      </div>
+
+      <div class="area-jogador">
+        <div class="assento assento-sul" data-posicao="sul"></div>
+        <div class="mao-jogador" id="mao-jogador" aria-label="Suas cartas"></div>
+        <div class="acoes-jogador">
+          <button id="botao-truco" class="botao-truco" type="button" disabled>TRUCO!</button>
+          <label id="opcao-coberta" class="opcao-coberta" hidden>
+            <input type="checkbox" id="campo-coberta"> Jogar coberta
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <aside class="painel-direito">
+      <section class="gazeta" aria-label="Histórico da partida">
+        <header class="gazeta-cabecalho">
+          <span class="gazeta-data">Edição extra</span>
+          <h2>Gazeta do Deserto</h2>
+          <span class="gazeta-linha">Todas as jogadas da mesa, em primeira mão</span>
+        </header>
+        <ol id="historico" class="historico"></ol>
+      </section>
+      <nav class="botoes-mesa">
+        <button id="botao-regras" class="botao-latao" type="button">Regras</button>
+        <button id="botao-reiniciar" class="botao-latao" type="button">Reiniciar</button>
+        <button id="botao-abandonar" class="botao-latao botao-perigo" type="button">Abandonar</button>
+      </nav>
+    </aside>
+  </main>
+
+  <!-- ================================== MODAIS ================================== -->
+  <div id="modal-pedido" class="sobreposicao" hidden>
+    <div class="telegrama" role="dialog" aria-modal="true" aria-labelledby="pedido-titulo">
+      <p class="telegrama-topo">Desafio na mesa</p>
+      <h2 id="pedido-titulo" class="telegrama-titulo"></h2>
+      <p id="pedido-texto" class="telegrama-texto"></p>
+      <div class="telegrama-botoes" id="pedido-botoes"></div>
+    </div>
+  </div>
+
+  <div id="modal-onze" class="sobreposicao" hidden>
+    <div class="telegrama telegrama-largo" role="dialog" aria-modal="true" aria-labelledby="onze-titulo">
+      <p class="telegrama-topo">Mão de onze</p>
+      <h2 id="onze-titulo" class="telegrama-titulo">Nós estamos com 11!</h2>
+      <p class="telegrama-texto">Olhe as cartas da dupla e decida: jogar a mão valendo <b>3 pontos</b> ou correr e dar <b>1 ponto</b> para Eles.</p>
+      <div class="onze-cartas">
+        <div><h3>Suas cartas</h3><div id="onze-minhas" class="fileira-cartas"></div></div>
+        <div><h3 id="onze-parceiro-nome">Parceiro</h3><div id="onze-parceiro" class="fileira-cartas"></div></div>
+      </div>
+      <div class="telegrama-botoes">
+        <button class="botao-madeira" data-onze="jogar" type="button">Jogar por 3</button>
+        <button class="botao-madeira botao-escuro" data-onze="correr" type="button">Correr (Eles +1)</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-confirmar" class="sobreposicao" hidden>
+    <div class="telegrama" role="dialog" aria-modal="true" aria-labelledby="confirmar-titulo">
+      <p class="telegrama-topo">Atenção, forasteiro</p>
+      <h2 id="confirmar-titulo" class="telegrama-titulo"></h2>
+      <p id="confirmar-texto" class="telegrama-texto"></p>
+      <div class="telegrama-botoes">
+        <button id="confirmar-sim" class="botao-madeira" type="button">Confirmar</button>
+        <button id="confirmar-nao" class="botao-madeira botao-escuro" type="button">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-resultado" class="sobreposicao" hidden>
+    <div class="resultado" role="dialog" aria-modal="true" aria-labelledby="resultado-titulo">
+      <div class="resultado-faixa" id="resultado-faixa">Vitória</div>
+      <h2 id="resultado-titulo" class="resultado-titulo"></h2>
+      <p id="resultado-subtitulo" class="resultado-subtitulo"></p>
+      <div class="resultado-placar"><span id="resultado-nos">0</span><em>×</em><span id="resultado-eles">0</span></div>
+      <dl class="resultado-dados" id="resultado-dados"></dl>
+      <div class="telegrama-botoes" id="resultado-botoes"></div>
+    </div>
+  </div>
+
+  <div id="modal-regras" class="sobreposicao" hidden>
+    <article class="pergaminho" role="dialog" aria-modal="true" aria-labelledby="regras-titulo">
+      <button class="fechar" id="fechar-regras" type="button" aria-label="Fechar regras">✕</button>
+      <h2 id="regras-titulo">Regras da casa</h2>
+      <div class="pergaminho-conteudo">
+        <h3>A mesa</h3>
+        <p>Quatro jogadores em duas duplas: <b>Nós</b> (você no Sul e seu parceiro no Norte) contra <b>Eles</b> (Leste e Oeste). A vez anda para a direita: Sul → Leste → Norte → Oeste. Ganha a dupla que fizer <b>12 pontos</b>.</p>
+        <h3>Ordem das cartas</h3>
+        <p>Baralho de 40 cartas (sem 8, 9, 10 e curingas). Da maior para a menor: <b>3 · 2 · A · K · J · Q · 7 · 6 · 5 · 4</b>. O naipe não desempata cartas comuns.</p>
+        <h3>Vira e manilhas</h3>
+        <p>Depois de distribuir três cartas a cada um, o pé vira uma carta. As <b>manilhas</b> são as cartas do valor logo acima da vira (se a vira for 3, as manilhas são os 4). Qualquer manilha vence qualquer carta comum. Entre manilhas: <b>♣ Paus › ♥ Copas › ♠ Espadas › ♦ Ouros</b>.</p>
+        <h3>Vazas e empates</h3>
+        <p>Cada mão tem até três vazas. Leva a mão quem vencer duas. Se as maiores cartas forem de duplas diferentes, dá <b>canga</b> (empate):</p>
+        <ul>
+          <li>Empatou a 1ª: quem vencer a 2ª leva a mão.</li>
+          <li>Venceu a 1ª e empatou a 2ª: quem venceu a 1ª leva.</li>
+          <li>Uma vaza para cada lado e a 3ª empatada: leva quem venceu a 1ª.</li>
+          <li>Três empates: ninguém pontua.</li>
+        </ul>
+        <h3>Carta coberta</h3>
+        <p>Da segunda vaza em diante você pode jogar uma carta <b>coberta</b> (virada para baixo). Ela não conta na comparação. Se as quatro cartas forem cobertas, a vaza empata.</p>
+        <h3>Aumentos</h3>
+        <p>Na sua vez, antes de jogar, você pode pedir <b>Truco (3)</b>, depois <b>Seis</b>, <b>Nove</b> e <b>Doze</b>. Quem é desafiado pode aceitar, correr ou aumentar. Quem corre entrega o valor que já estava valendo (correr do Truco dá 1 ponto). Depois de aceitar, só a dupla que aceitou pode pedir o próximo aumento.</p>
+        <h3>Mão de onze</h3>
+        <p>Quando só uma dupla tem 11 pontos, ela vê as cartas do parceiro e decide: jogar valendo <b>3 pontos</b> (sem aumentos) ou correr, dando <b>1 ponto</b> aos adversários.</p>
+        <h3>Mão de ferro</h3>
+        <p>Em <b>11 × 11</b>, todos jogam às cegas: ninguém vê as próprias cartas, não há aumentos nem carta coberta. As quatro cartas são reveladas juntas ao fim de cada vaza. Vale 1 ponto.</p>
+        <h3>Série em quedas</h3>
+        <p>No modo série, cada partida até 12 é uma <b>queda</b>. Vence a série quem ganhar duas quedas.</p>
+      </div>
+    </article>
+  </div>
+
+  <div id="aviso-flutuante" class="aviso-flutuante" role="status" hidden></div>
+
+  <button id="botao-som" class="botao-som" type="button" aria-pressed="false" aria-label="Desligar som" title="Desligar som">🔊</button>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
