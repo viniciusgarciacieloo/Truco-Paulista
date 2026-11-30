@@ -71,6 +71,10 @@
         </label>
 
         <p id="erro-entrada" class="erro-entrada" role="alert" hidden></p>
+        <p id="aviso-arquivo-local" class="erro-entrada" role="status" hidden>
+          Para jogar, abra <strong>Jogar-Truco.cmd</strong> na pasta do projeto.
+          Se o servidor já estiver aberto, acesse <a href="http://localhost:3000/">o jogo no navegador</a>.
+        </p>
 
         <button id="botao-sentar" class="botao-madeira botao-grande" type="submit">Sentar à mesa</button>
         <button id="botao-regras-inicio" class="link-regras" type="button">Ler as regras da casa</button>
@@ -149,6 +153,9 @@
           <button id="botao-truco" class="botao-truco" type="button" disabled>TRUCO!</button>
           <label id="opcao-coberta" class="opcao-coberta" hidden>
             <input type="checkbox" id="campo-coberta"> Jogar coberta
+          </label>
+          <label class="opcao-efeitos">
+            <input type="checkbox" id="campo-efeitos-reduzidos"> Efeitos reduzidos
           </label>
         </div>
       </div>
@@ -257,6 +264,16 @@
 
   <button id="botao-som" class="botao-som" type="button" aria-pressed="false" aria-label="Desligar som" title="Desligar som">🔊</button>
 
-  <script type="module" src="js/app.js"></script>
+  <script>
+    if (location.protocol === 'file:') {
+      document.getElementById('aviso-arquivo-local').hidden = false;
+      document.getElementById('botao-sentar').disabled = true;
+      document.getElementById('botao-regras-inicio').hidden = true;
+      document.getElementById('botao-som').hidden = true;
+      document.getElementById('form-entrada').addEventListener('submit', (evento) => evento.preventDefault());
+    } else {
+      import('./js/app.js');
+    }
+  </script>
 </body>
 </html>

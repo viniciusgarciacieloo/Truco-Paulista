@@ -19,7 +19,12 @@ export async function chamar(metodo, caminho, corpo) {
   } catch {
     throw new ErroDaApi('Sem conexão com o saloon. Verifique se o servidor está rodando.', 0, undefined);
   }
-  const dados = await resposta.json().catch(() => ({}));
+  let dados;
+  try {
+    dados = await resposta.json();
+  } catch {
+    throw new ErroDaApi('O jogo precisa do servidor do projeto. No Windows, abra Jogar-Truco.cmd.', resposta.status, undefined);
+  }
   if (!resposta.ok) {
     throw new ErroDaApi(dados.erro || 'Algo deu errado.', resposta.status, dados.partida);
   }

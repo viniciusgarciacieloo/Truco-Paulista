@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import { ServicoPartidas } from './aplicacao/servicoPartidas.js';
 import { criarApp } from './app.js';
 
@@ -9,5 +10,11 @@ const app = criarApp(servico);
 setInterval(() => servico.limparExpiradas(), 30 * 60 * 1000).unref();
 
 app.listen(porta, () => {
-  console.log(`🤠 Truco Paulista no ar: http://localhost:${porta}`);
+  const url = `http://localhost:${porta}`;
+  console.log(`🤠 Truco Paulista no ar: ${url}`);
+  if (process.platform === 'win32' && process.argv.includes('--abrir-navegador')) {
+    execFile(process.env.ComSpec || 'cmd.exe', ['/d', '/c', 'start', '', url], { windowsHide: true }, (erro) => {
+      if (erro) console.error(`Abra o jogo no navegador: ${url}`);
+    });
+  }
 });

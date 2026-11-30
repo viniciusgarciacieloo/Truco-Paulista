@@ -4,7 +4,7 @@
  * das animações (POST /avancar).
  */
 import { chamar, novaChave } from './api.js';
-import { escapar, htmlCarta, htmlVersosMini, svgAvatar } from './desenho.js';
+import { descreverCarta, escapar, htmlCarta, htmlVersosMini, svgAvatar } from './desenho.js';
 import { SOM_DO_EVENTO, sons } from './sons.js';
 
 const $ = (seletor) => document.querySelector(seletor);
@@ -14,16 +14,32 @@ const NOME_TIPO = { comum: 'Comum', onze: 'Mão de onze', ferro: 'Mão de ferro'
 const PROXIMO_PEDIDO = { 1: 'TRUCO!', 3: 'SEIS!', 6: 'NOVE!', 9: 'DOZE!', 12: 'DOZE!' };
 const NOME_AUMENTO = { 3: 'Truco (3)', 6: 'Seis', 9: 'Nove', 12: 'Doze' };
 const ATRASOS = { vez: 900, pedido: 1400, decisao_onze: 1400, vaza_concluida: 1700, mao_concluida: 2600 };
-/** Abra com ?rapido na URL para os bots jogarem mais depressa (útil em demonstrações). */
-const VELOCIDADE = new URLSearchParams(location.search).has('rapido') ? 0.15 : 1;
+const RITMO = new URLSearchParams(location.search).has('rapido') ? 0.15 : 1;
+const CHAVE_EFEITOS = 'truco.efeitosReduzidos';
+const campoEfeitos = $('#campo-efeitos-reduzidos');
+const preferenciaMovimento = matchMedia('(prefers-reduced-motion: reduce)');
+const ordemDaMesa = ['sul', 'leste', 'norte', 'oeste'];
+
+campoEfeitos.checked = localStorage.getItem(CHAVE_EFEITOS) === 'sim';
+document.documentElement.classList.toggle('efeitos-reduzidos', campoEfeitos.checked);
+campoEfeitos.addEventListener('change', () => {
+  localStorage.setItem(CHAVE_EFEITOS, campoEfeitos.checked ? 'sim' : 'nao');
+  document.documentElement.classList.toggle('efeitos-reduzidos', campoEfeitos.checked);
+  if (campoEfeitos.checked) concluirDistribuicao();
+});
+preferenciaMovimento.addEventListener('change', (evento) => {
+  if (evento.matches) concluirDistribuicao();
+});
+window.addEventListener('resize', concluirDistribuicao);
 
 const estado = {
   partida: null,
   pausas: new Set(),
   timer: null,
   ocupado: false,
+  distribuicao: null,
   ultimoEvento: -1,
-  cartasVistas: new Map(), // chave da carta na mesa -> estava oculta?
+  timerPedido: null,
   resultadoMostradoDe: null,
   timerResultado: null,
   chaveEntrada: novaChave(),
@@ -72,6 +88,7 @@ function mostrarTela(qual) {
 function voltarAoMenu(mensagem) {
   clearTimeout(estado.timer);
   clearTimeout(estado.timerResultado);
+  removerDistribuicao();
   sessionStorage.removeItem(CHAVE_SESSAO);
   const config = estado.partida?.config;
   if (config) {
@@ -90,24 +107,38 @@ function voltarAoMenu(mensagem) {
 
 // ================================================================= MESA
 
-function entrarNaMesa(partida) {
+function entrarNaMesa(partida, opcoes) {
   mostrarTela('mesa');
-  aplicar(partida);
+  aplicar(partida, opcoes);
 }
 
-function aplicar(partida) {
+function aplicar(partida, { embaralhar = true } = {}) {
   const anterior = estado.partida;
   if (!anterior || anterior.id !== partida.id) {
     estado.ultimoEvento = -1;
-    estado.cartasVistas.clear();
     estado.resultadoMostradoDe = null;
     clearTimeout(estado.timerResultado);
+    sessionStorage.setItem(CHAVE_SESSAO, partida.id);
   }
   estado.partida = partida;
-  sessionStorage.setItem(CHAVE_SESSAO, partida.id);
   const mesmaMesa = anterior && anterior.id === partida.id ? anterior : null;
+  const novaMao = mesmaMesa?.mao.numero !== partida.mao.numero;
+  if (novaMao || partida.estado !== 'ativa') removerDistribuicao();
+  const distribuir = novaMao && embaralhar && partida.estado === 'ativa'
+    && !campoEfeitos.checked && !preferenciaMovimento.matches && typeof Element.prototype.animate === 'function'
+    && partida.mao.mesa.length === 0 && ordemDaMesa.every((posicao) => partida.jogadores[posicao].cartas === 3);
+  if (distribuir) {
+    const area = $('.area-mesa');
+    const camada = document.createElement('div');
+    camada.className = 'distribuicao-cartas';
+    camada.setAttribute('aria-hidden', 'true');
+    estado.distribuicao = camada;
+    area.classList.add('distribuindo');
+    area.appendChild(camada);
+  }
   renderizar(partida, mesmaMesa);
-  if (mesmaMesa && vezDoJogador(partida) && !vezDoJogador(mesmaMesa)) sons.tocar('suaVez', 0.35);
+  if (distribuir) animarDistribuicao(partida);
+  if (!estado.distribuicao && mesmaMesa && vezDoJogador(partida) && !vezDoJogador(mesmaMesa)) sons.tocar('suaVez', 0.35);
   agendar();
 }
 
@@ -117,13 +148,13 @@ const vezDoJogador = (p) => p.fase === 'vez' && p.aguardando.tipo === 'voce';
 function agendar() {
   clearTimeout(estado.timer);
   const p = estado.partida;
-  if (!p || !p.acoes.avancar || estado.pausas.size > 0 || estado.ocupado) return;
-  estado.timer = setTimeout(() => enviar('avancar'), (ATRASOS[p.fase] ?? 900) * VELOCIDADE);
+  if (!p || !p.acoes.avancar || estado.pausas.size > 0 || estado.ocupado || estado.distribuicao) return;
+  estado.timer = setTimeout(() => enviar('avancar'), (ATRASOS[p.fase] ?? ATRASOS.vez) * RITMO);
 }
 
 async function enviar(rota, corpo = {}) {
   const p = estado.partida;
-  if (!p || estado.ocupado) return;
+  if (!p || estado.ocupado || estado.distribuicao) return;
   estado.ocupado = true;
   clearTimeout(estado.timer);
   try {
@@ -158,26 +189,29 @@ function retomar(motivo) {
 const nomeDe = (p, posicao) => (posicao === 'sul' ? 'Você' : p.jogadores[posicao].nome);
 
 function renderizar(p, anterior) {
+  renderizarHistorico(p);
   renderizarPlacar(p, anterior);
   renderizarFicha(p);
-  renderizarAssentos(p);
-  renderizarCentro(p);
-  renderizarMao(p);
-  renderizarHistorico(p);
-  renderizarModais(p);
-  $('#aviso-mesa').textContent = textoDoAviso(p);
-  $('#aviso-mesa').classList.toggle('destaque', p.aguardando.tipo === 'voce');
+  renderizarAssentos(p, anterior);
+  renderizarCentro(p, anterior);
+  renderizarMao(p, anterior);
+  if (!estado.distribuicao) renderizarModais(p);
+  const aviso = $('#aviso-mesa');
+  const texto = estado.distribuicao ? 'Embaralhando e distribuindo as cartas…' : textoDoAviso(p);
+  if (aviso.textContent !== texto) aviso.textContent = texto;
+  aviso.classList.toggle('destaque', !estado.distribuicao && p.aguardando.tipo === 'voce');
 }
+
+document.querySelectorAll('.placar strong').forEach((placar) => {
+  placar.addEventListener('animationend', () => placar.classList.remove('pulsar'));
+});
 
 function renderizarPlacar(p, anterior) {
   for (const dupla of ['nos', 'eles']) {
     const el = $(`#placar-${dupla}`);
+    if (anterior?.placar[dupla] === p.placar[dupla]) continue;
     el.textContent = p.placar[dupla];
-    if (anterior && anterior.placar[dupla] !== p.placar[dupla]) {
-      el.classList.remove('pulsar');
-      void el.offsetWidth;
-      el.classList.add('pulsar');
-    }
+    el.classList.toggle('pulsar', Boolean(anterior));
   }
   const serie = $('#serie-info');
   serie.hidden = !p.serie;
@@ -199,75 +233,160 @@ function renderizarFicha(p) {
   });
 }
 
-function renderizarAssentos(p) {
+function renderizarAssentos(p, anterior) {
   for (const posicao of ['norte', 'oeste', 'leste', 'sul']) {
     const el = document.querySelector(`.assento[data-posicao="${posicao}"]`);
     const jogador = p.jogadores[posicao];
-    const naVez = p.aguardando.posicao === posicao;
-    el.className = `assento assento-${posicao} dupla-${jogador.dupla}${naVez ? ' na-vez' : ''}`;
-    const etiqueta = posicao === 'sul'
-      ? '<span class="etiqueta etiqueta-voce">você</span>'
-      : posicao === 'norte' ? '<span class="etiqueta etiqueta-parceiro">parceiro</span>' : '';
-    const pensando = naVez && p.aguardando.tipo === 'bot' ? ' pensando' : '';
-    // Preserva balões de fala que ainda estão animando.
-    const baloes = [...el.querySelectorAll('.balao')];
-    el.innerHTML = `
-      <div class="avatar-moldura">
-        <div class="avatar${pensando}">${svgAvatar(posicao)}</div>
-        ${p.mao.pe === posicao ? '<span class="marca-pe" title="Pé da mão">PÉ</span>' : ''}
-      </div>
-      <div class="placa-nome">${escapar(jogador.nome)} ${etiqueta}</div>
-      ${posicao !== 'sul' ? htmlVersosMini(jogador.cartas) : ''}`;
-    baloes.forEach((b) => el.appendChild(b));
+    if (!anterior) {
+      const etiqueta = posicao === 'sul'
+        ? '<span class="etiqueta etiqueta-voce">você</span>'
+        : posicao === 'norte' ? '<span class="etiqueta etiqueta-parceiro">parceiro</span>' : '';
+      el.className = `assento assento-${posicao} dupla-${jogador.dupla}`;
+      el.innerHTML = `
+        <div class="avatar-moldura">
+          <div class="avatar">${svgAvatar(posicao)}</div>
+          <span class="marca-pe" title="Pé da mão" hidden>PÉ</span>
+        </div>
+        <div class="placa-nome">${escapar(jogador.nome)} ${etiqueta}</div>
+        ${posicao !== 'sul' ? htmlVersosMini(jogador.cartas) : ''}`;
+    } else if (posicao !== 'sul' && jogador.cartas !== anterior.jogadores[posicao].cartas) {
+      el.querySelector('.versos-mini').outerHTML = htmlVersosMini(jogador.cartas);
+    }
+    const naVez = !estado.distribuicao && p.aguardando.posicao === posicao;
+    el.classList.toggle('na-vez', naVez);
+    el.querySelector('.avatar').classList.toggle('pensando', naVez && p.aguardando.tipo === 'bot');
+    el.querySelector('.marca-pe').hidden = p.mao.pe !== posicao;
   }
 }
 
-function renderizarCentro(p) {
-  $('#vira').innerHTML = htmlCarta(null, 'monte') + htmlCarta(p.mao.vira);
-  $('#manilha-info').innerHTML = `<span>Manilha</span><strong>${p.mao.manilha}</strong>`;
+function renderizarCentro(p, anterior) {
+  const mesmaMao = anterior?.mao.numero === p.mao.numero;
+  if (!mesmaMao) {
+    $('#vira').innerHTML = htmlCarta(p.mao.vira);
+    $('#manilha-info').innerHTML = `<span>Manilha</span><strong>${p.mao.manilha}</strong>`;
+  }
 
-  const jogadas = new Map(p.mao.mesa.map((j) => [j.posicao, j]));
   for (const slot of document.querySelectorAll('.slot-jogada')) {
     const posicao = slot.dataset.slot;
-    const jogada = jogadas.get(posicao);
+    const jogada = p.mao.mesa.find((j) => j.posicao === posicao);
     if (!jogada) {
-      slot.innerHTML = '';
+      if (slot.firstChild) slot.replaceChildren();
       continue;
     }
-    // Cada carta jogada é identificada pela mão e por quantas cartas o jogador já usou.
-    const restantes = posicao === 'sul' ? p.mao.minhasCartas.length : p.jogadores[posicao].cartas;
-    const chave = `${p.mao.numero}-${posicao}-${3 - restantes}`;
-    const jaVista = estado.cartasVistas.has(chave);
-    const estavaOculta = estado.cartasVistas.get(chave);
-    const classes = [];
-    if (!jaVista) classes.push(`entrando-${posicao}`);
-    else if (estavaOculta && !jogada.oculta) classes.push('revelando');
-    if (jogada.coberta) classes.push('coberta-marca');
-    if (p.mao.vencedoraVaza === posicao) classes.push('vencedora');
-    estado.cartasVistas.set(chave, jogada.oculta);
-    slot.innerHTML = htmlCarta(jogada.carta, classes.join(' '));
+    const anteriorNoSlot = mesmaMao && anterior.mao.mesa.find((j) => j.posicao === posicao);
+    const novaCarta = !anteriorNoSlot || p.jogadores[posicao].cartas !== anterior.jogadores[posicao].cartas;
+    if (novaCarta || anteriorNoSlot.oculta !== jogada.oculta) {
+      const animacao = novaCarta ? `entrando-${posicao}` : 'revelando';
+      slot.innerHTML = htmlCarta(jogada.carta, `${animacao}${jogada.coberta ? ' coberta-marca' : ''}`);
+    }
+    slot.firstElementChild.classList.toggle('vencedora', p.mao.vencedoraVaza === posicao);
   }
 }
 
-function renderizarMao(p) {
+function animarDistribuicao(partida) {
+  const camada = estado.distribuicao;
+  const limites = camada.getBoundingClientRect();
+  const mesa = $('.mesa-tampo').getBoundingClientRect();
+  const origemX = mesa.left + mesa.width / 2;
+  const origemY = mesa.top + mesa.height / 2;
+  const tempoEmbaralhar = 460;
+  const intervalo = 95;
+  const tempoVoo = 320;
+
+  camada.innerHTML = `<div class="baralho-central">${htmlCarta(null, 'monte-central')}
+    ${htmlCarta(null, 'pacote-esquerdo')}${htmlCarta(null, 'pacote-direito')}</div>`;
+  const baralho = camada.firstElementChild;
+  baralho.style.left = `${origemX - limites.left}px`;
+  baralho.style.top = `${origemY - limites.top}px`;
+  baralho.style.setProperty('--tempo-embaralhar', `${tempoEmbaralhar}ms`);
+  const larguraDaCarta = baralho.offsetWidth;
+
+  const primeiraPosicao = ordemDaMesa.indexOf(partida.mao.abridor);
+  const ordem = [...ordemDaMesa.slice(primeiraPosicao), ...ordemDaMesa.slice(0, primeiraPosicao)];
+  const destinos = ordem.map((posicao) => [...document.querySelectorAll(posicao === 'sul'
+    ? '#mao-jogador .carta-mao'
+    : `.assento[data-posicao="${posicao}"] .versos-mini span`)].map((elemento) => ({
+    elemento, limites: elemento.getBoundingClientRect(),
+  })));
+  const destinoDaVira = $('#vira').getBoundingClientRect();
+
+  function enviarCarta(alvo, atraso, aoChegar) {
+    const x = alvo.left + alvo.width / 2 - origemX;
+    const y = alvo.top + alvo.height / 2 - origemY;
+    const escala = Math.min(1, alvo.width / larguraDaCarta);
+    baralho.insertAdjacentHTML('beforeend', htmlCarta(null, 'carta-em-voo'));
+    const carta = baralho.lastElementChild;
+    carta.animate([
+      { transform: 'translate(0, 0)', opacity: 0 },
+      { opacity: 1, offset: 0.16 },
+      { transform: `translate(${x}px, ${y}px) scale(${escala})`, opacity: 1 },
+    ], { delay: atraso, duration: tempoVoo, easing: 'ease-in-out', fill: 'both' }).onfinish = () => {
+      carta.remove();
+      if (estado.distribuicao === camada) aoChegar();
+    };
+  }
+
+  let atraso = tempoEmbaralhar;
+  for (let volta = 0; volta < 3; volta++) {
+    for (const mao of destinos) {
+      const destino = mao[volta];
+      enviarCarta(destino.limites, atraso, () => destino.elemento.classList.add('entregue'));
+      atraso += intervalo;
+    }
+  }
+  enviarCarta(destinoDaVira, atraso - intervalo + tempoVoo + 45, () => {
+    concluirDistribuicao();
+    $('#vira .carta').animate([
+      { transform: 'rotate(8deg) rotateY(90deg)' },
+      { transform: 'rotate(8deg)' },
+    ], { duration: 200, easing: 'ease-out' });
+  });
+}
+
+function removerDistribuicao() {
+  const camada = estado.distribuicao;
+  if (!camada) return;
+  estado.distribuicao = null;
+  camada.getAnimations({ subtree: true }).forEach((animacao) => animacao.cancel());
+  camada.remove();
+  const area = $('.area-mesa');
+  area.classList.remove('distribuindo');
+  area.querySelectorAll('.entregue').forEach((carta) => carta.classList.remove('entregue'));
+}
+
+function concluirDistribuicao() {
+  if (!estado.distribuicao) return;
+  removerDistribuicao();
+  const partida = estado.partida;
+  if (!partida) return;
+  renderizar(partida, partida);
+  if (vezDoJogador(partida)) sons.tocar('suaVez');
+  agendar();
+}
+
+function renderizarMao(p, anterior) {
   const mao = $('#mao-jogador');
-  const podeJogar = p.acoes.jogar;
+  const podeJogar = p.acoes.jogar && !estado.distribuicao;
+  const podeCobrir = p.acoes.cobrir && !estado.distribuicao;
   mao.classList.toggle('sua-vez', podeJogar);
   const coberta = $('#campo-coberta');
-  $('#opcao-coberta').hidden = !p.acoes.cobrir;
-  if (!p.acoes.cobrir) coberta.checked = false;
+  $('#opcao-coberta').hidden = !podeCobrir;
+  if (!podeCobrir) coberta.checked = false;
   mao.classList.toggle('modo-coberta', coberta.checked);
 
-  mao.innerHTML = p.mao.minhasCartas
-    .map(({ indice, carta }) => `
-      <button class="carta-mao" type="button" data-indice="${indice}" ${podeJogar ? '' : 'disabled'}
-        aria-label="${carta ? 'Jogar esta carta' : `Jogar a carta da posição ${indice + 1}, às cegas`}">
-        ${htmlCarta(carta)}
-      </button>`)
-    .join('');
+  if (anterior?.mao.numero !== p.mao.numero || anterior.mao.minhasCartas.length !== p.mao.minhasCartas.length) {
+    mao.innerHTML = p.mao.minhasCartas
+      .map(({ indice, carta }) => `
+        <button class="carta-mao" type="button" data-indice="${indice}"
+          aria-label="${carta ? `Jogar ${escapar(descreverCarta(carta))}` : `Jogar a carta da posição ${indice + 1}, às cegas`}">
+          ${htmlCarta(carta)}
+        </button>`)
+      .join('');
+  }
+  for (const botao of mao.children) botao.disabled = !podeJogar;
 
   const truco = $('#botao-truco');
-  truco.disabled = !p.acoes.pedir;
+  truco.disabled = !p.acoes.pedir || Boolean(estado.distribuicao);
   truco.textContent = p.acoes.pedir ? `${p.acoes.pedir.nome.toUpperCase()}!` : PROXIMO_PEDIDO[p.mao.valor] ?? 'TRUCO!';
 }
 
@@ -287,26 +406,36 @@ $('#botao-truco').addEventListener('click', () => enviar('aumentos'));
 function renderizarHistorico(p) {
   const lista = $('#historico');
   const primeiraVez = estado.ultimoEvento === -1;
-  lista.innerHTML = p.historico
-    .map((ev) => `<li class="ev-${ev.tipo}${!primeiraVez && ev.indice > estado.ultimoEvento ? ' novo' : ''}">${escapar(ev.texto)}</li>`)
-    .join('');
-  lista.scrollTop = lista.scrollHeight;
+  if (primeiraVez) lista.replaceChildren();
+  const novosEventos = p.historico.filter((evento) => evento.indice > estado.ultimoEvento);
+  if (novosEventos.length === 0) return;
 
-  if (!primeiraVez) {
-    // Vários eventos podem chegar juntos (carta, vaza, pontos): os sons saem em sequência.
-    let atraso = 0;
-    for (const ev of p.historico) {
-      if (ev.indice <= estado.ultimoEvento) continue;
-      if (ev.fala && ev.autor) mostrarBalao(ev.autor, ev.fala);
-      const som = SOM_DO_EVENTO[ev.marca];
+  const acompanhaFim = primeiraVez || lista.scrollHeight - lista.scrollTop - lista.clientHeight <= 16;
+  const primeiroIndice = p.historico[0].indice;
+  while (lista.firstElementChild && Number(lista.firstElementChild.dataset.indice) < primeiroIndice) {
+    lista.firstElementChild.remove();
+  }
+
+  const itens = document.createDocumentFragment();
+  let atraso = 0;
+  for (const evento of novosEventos) {
+    const item = document.createElement('li');
+    item.dataset.indice = evento.indice;
+    item.className = `ev-${evento.tipo}`;
+    item.textContent = evento.texto;
+    itens.appendChild(item);
+    if (!primeiraVez) {
+      if (evento.fala && evento.autor) mostrarBalao(evento.autor, evento.fala);
+      const som = SOM_DO_EVENTO[evento.marca];
       if (som) {
         sons.tocar(som, atraso);
         atraso += som === 'embaralhar' ? 0.7 : 0.32;
       }
     }
   }
-  const ultimo = p.historico[p.historico.length - 1];
-  if (ultimo) estado.ultimoEvento = ultimo.indice;
+  lista.appendChild(itens);
+  if (acompanhaFim) requestAnimationFrame(() => { lista.scrollTop = lista.scrollHeight; });
+  estado.ultimoEvento = novosEventos.at(-1).indice;
 }
 
 function mostrarBalao(posicao, fala) {
@@ -518,6 +647,7 @@ $('#botao-regras').addEventListener('click', () => abrirRegras());
 
 /** UC-S11: reiniciar partida. */
 $('#botao-reiniciar').addEventListener('click', async () => {
+  if (estado.ocupado) return avisar('Aguarde a jogada atual.');
   const p = estado.partida;
   if (!p || p.estado !== 'ativa') return avisar('Não há partida em andamento para reiniciar.');
   const ok = await confirmar(
@@ -541,6 +671,7 @@ $('#botao-reiniciar').addEventListener('click', async () => {
 
 /** UC-S10: abandonar partida. */
 $('#botao-abandonar').addEventListener('click', async () => {
+  if (estado.ocupado) return avisar('Aguarde a jogada atual.');
   const p = estado.partida;
   if (!p) return;
   if (p.estado !== 'ativa') return voltarAoMenu();
@@ -558,6 +689,7 @@ $('#botao-abandonar').addEventListener('click', async () => {
     estado.ocupado = false;
     if (erro.partida) aplicar(erro.partida);
     avisar(erro.message);
+    agendar();
   }
 });
 
@@ -603,6 +735,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 function fecharTodosOsModais() {
+  clearTimeout(estado.timerPedido);
   document.querySelectorAll('.sobreposicao').forEach((m) => (m.hidden = true));
   estado.pausas.clear();
 }
@@ -651,7 +784,7 @@ async function retomarSessao() {
     if (partida.estado === 'substituida' && partida.substituidaPor) {
       partida = await chamar('GET', `/partidas/${partida.substituidaPor}`);
     }
-    entrarNaMesa(partida);
+    entrarNaMesa(partida, { embaralhar: false });
   } catch {
     sessionStorage.removeItem(CHAVE_SESSAO);
     mostrarTela('inicial');

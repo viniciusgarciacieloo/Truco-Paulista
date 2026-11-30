@@ -8,17 +8,30 @@ bot parceiro contra dois bots adversários, numa mesa de couro no meio do desert
 - **Back-end:** TypeScript + Node.js + Express (`src/`)
 - **Testes:** Vitest + Supertest (`tests/`)
 
+## Criadores
+
+- Luiz Gustavo Ribeiro de Freitas
+- Vinícius Cielo
+
 ## Como rodar
 
 Pré-requisito: [Node.js](https://nodejs.org) 20 ou mais recente.
+
+No Windows, abra **[`Jogar-Truco.cmd`](Jogar-Truco.cmd)** na pasta do projeto.
+O atalho inicia o servidor e abre o jogo no navegador. Deixe a janela do servidor
+aberta enquanto joga. O HTML em `public/index.html` precisa desse servidor para
+criar a mesa e executar as jogadas.
+
+Para iniciar pelo terminal:
 
 ```powershell
 npm install
 npm run dev
 ```
 
-Abra <http://localhost:3000>. Para uma demonstração rápida, use
-<http://localhost:3000/?rapido>: os bots jogam bem mais depressa.
+Abra <http://localhost:3000>. A opção **Efeitos reduzidos**, ao lado das cartas,
+diminui as animações e mantém as pausas das jogadas. A preferência fica salva
+no navegador. Para demonstrações com pausas menores, use <http://localhost:3000/?rapido>.
 
 Outros comandos:
 
