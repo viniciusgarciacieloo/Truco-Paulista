@@ -11,7 +11,7 @@ bot parceiro contra dois bots adversários, numa mesa de couro no meio do desert
 ## Criadores
 
 - Luís Gustavo Ribeiro de Freitas
-- Vinícius Cielo
+- Vinícius Garcia Del Cielo
 
 ## Como rodar
 
